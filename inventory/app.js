@@ -11,7 +11,7 @@ const money = n => '₪' + Number(n).toLocaleString('he-IL', { maximumFractionDi
 const cleanName = s => String(s || '').replace(/[^\u0000-\u05FF\u2010-\u201F]/gu, '').replace(/\s+/g, ' ').trim();
 
 const S = { me: null, raw: {}, locations: [], items: [], stock: {}, log: [], users: [], ready: false, dataError: null };
-const ui = { tab: 'stock', q: '', cat: '', missing: false, open: new Set(), auth: 'login', logLoc: '' };
+const ui = { tab: 'stock', q: '', cat: '', missing: false, open: new Set(), auth: 'login', logLoc: '', shopBy: 'all', pq: '', stores: new Set() };
 let store, unwatch = null, draft = null;
 
 const params = new URLSearchParams(location.search);
@@ -76,12 +76,12 @@ function render() {
   if (S.dataError) { app.innerHTML = `<p class="center">הנתונים לא נטענו (${esc(S.dataError.code || '')}).<br><button class="btn" data-a="reload">לנסות שוב</button> <button class="link" data-a="logout">יציאה</button></p>`; return; }
   if (!S.ready) { app.innerHTML = '<p class="center muted">טוען את המלאי...</p>'; return; }
   const pend = S.users.filter(u => u.status === 'pending').length;
-  const tabs = [['stock', 'מלאי'], ['shop', 'קניות'], ['log', 'יומן'], ['branches', 'סניפים'], ['users', 'מנהלים', pend]];
+  const tabs = [['stock', 'מלאי'], ['shop', 'קניות'], ['prices', 'מחירון'], ['log', 'יומן'], ['branches', 'סניפים'], ['users', 'מנהלים', pend]];
   const box = $('.tbl-box'), keep = box && [box.scrollTop, box.scrollLeft], foc = document.activeElement?.id, sel = document.activeElement?.selectionStart;
   app.innerHTML = `${store.demo ? '<div class="demo-bar">הדגמה. אפשר ללחוץ על הכול, שום דבר לא נשמר</div>' : ''}
   <header class="top"><div class="top-in"><div class="brand">המלאי של <b>מתנות קטנות</b></div><span class="small muted">${esc(me.name)}</span><button class="link small" data-a="logout">יציאה</button></div>
   <nav class="tabs">${tabs.map(([k, n, b]) => `<button class="tab ${ui.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}" ${ui.tab === k ? 'aria-current="page"' : ''}>${n}${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('')}</nav></header>
-  <main class="wrap">${S.locations.length ? { stock: vStock, shop: vShop, log: vLog, branches: vBranches, users: vUsers }[ui.tab]() : vEmpty()}</main>`;
+  <main class="wrap">${S.locations.length ? { stock: vStock, shop: vShop, prices: vPrices, log: vLog, branches: vBranches, users: vUsers }[ui.tab]() : vEmpty()}</main>`;
   if (keep && $('.tbl-box')) [$('.tbl-box').scrollTop, $('.tbl-box').scrollLeft] = keep;
   if (foc && foc !== 'dlg') { const f = document.getElementById(foc); if (f && app.contains(f)) { f.focus(); try { f.setSelectionRange(sel, sel); } catch { /* לא שדה טקסט */ } } }
 }
@@ -138,21 +138,44 @@ function cellTd(it, l, c) {
 }
 
 // ── קניות ──
+// שורה אחת קצרה לכל דבר: סימון "נקנה", שם וכמות. כל שאר הפרטים נפתחים בלחיצה.
+const shopKey = r => r.item.id + '|' + r.part.id;
 function vShop() {
   const all = shopping(S), buy = all.filter(r => r.buy), move = all.filter(r => r.fromWh);
-  const priced = buy.filter(r => r.options[0]?.price != null), total = priced.reduce((s, r) => s + r.buy * r.options[0].price, 0);
-  const groups = new Map();
-  for (const r of buy) { const k = r.options[0]?.store || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  const order = [...groups].sort((a, b) => (a[0] === '') - (b[0] === '') || b[1].length - a[1].length);
-  return `<div class="sum"><div class="grow"><h2>רשימת קניות</h2><p class="muted">${buy.length ? `${buy.reduce((s, r) => s + r.buy, 0)} יחידות. לפי המחירים הרשומים בערך ${money(Math.round(total))}${buy.length > priced.length ? `, ועוד ${buy.length - priced.length} שורות בלי מחיר` : ''}` : ''}</p></div>
-    ${buy.length ? '<button class="btn ghost" data-a="copy-shop">העתקת הרשימה</button>' : ''}</div>
-  ${move.length ? `<div class="card"><h3>יש במחסן, רק להעביר</h3>${move.map(r => `<div class="buy"><div class="q">${r.fromWh}</div><div class="grow"><strong>${esc(partLabel(r.item, r.part))}</strong><span class="opt">חסר ב: ${r.where.map(w => esc(w.loc.name)).join(', ')}</span></div><button class="btn sm" data-a="transfer" data-i="${r.item.id}" data-k="${r.part.id}" data-l="${r.where[0].loc.id}">העברה</button></div>`).join('')}</div>` : ''}
-  ${buy.length ? order.map(([s, rows]) => `<div class="card"><h3>${esc(s || 'לא רשום איפה קונים')}</h3>${rows.map(buyRow).join('')}</div>`).join('') : '<div class="card center"><h3>אין מה לקנות</h3><p>כל מה שחסר בסניפים כבר נמצא במחסן, או שלא חסר כלום.</p></div>'}`;
+  const name = r => partLabel(r.item, r.part);
+  let list;
+  if (ui.shopBy === 'store') {
+    const g = new Map();
+    for (const r of buy) { const k = r.options[0]?.store || ''; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    list = [...g].sort((x, y) => (x[0] === '') - (y[0] === '') || y[1].length - x[1].length)
+      .map(([k, rows]) => `<details class="store" data-store="${esc(k)}" ${ui.stores.has(k) ? 'open' : ''}><summary>${esc(k || 'לא רשום איפה קונים')}<span class="num">${rows.length}</span></summary>${rows.map(shopRow).join('')}</details>`).join('');
+  } else list = buy.slice().sort((x, y) => name(x).localeCompare(name(y), 'he')).map(shopRow).join('');
+  const tab = (k, n) => `<button class="tab ${ui.shopBy === k ? 'on' : ''}" data-a="shop-by" data-k="${k}" aria-pressed="${ui.shopBy === k}">${n}</button>`;
+  return `<div class="shop-h">${buy.length ? `<div class="seg">${tab('all', 'רשימה אחת')}${tab('store', 'לפי חנות')}</div><button class="link small" data-a="copy-shop">העתקה</button>` : ''}</div>
+  ${buy.length ? `<div class="card slim">${list}</div>` : '<div class="card center"><h3>אין מה לקנות</h3></div>'}
+  ${move.length ? `<details class="card slim store" data-store="#move" ${ui.stores.has('#move') ? 'open' : ''}><summary>יש כבר במחסן, רק להעביר<span class="num">${move.length}</span></summary>${move.map(r => `<div class="sr"><button class="n" data-a="transfer" data-i="${r.item.id}" data-k="${r.part.id}" data-l="${r.where[0].loc.id}">${shopName(r)}</button><b class="num">${r.fromWh}</b></div>`).join('')}</details>` : ''}`;
 }
-function buyRow(r) {
-  return `<div class="buy"><div class="q">${r.buy}</div><div class="grow"><strong>${esc(partLabel(r.item, r.part))}</strong>
-    <span class="opt">${r.where.map(w => `${esc(w.loc.name)} ${w.missing}`).join(', ')}${r.inWh ? `. יש במחסן ${r.inWh}` : ''}</span>
-    ${r.options.map(optHtml).join('')}</div><button class="btn sm" data-a="bought" data-i="${r.item.id}" data-k="${r.part.id}" data-n="${r.buy}">קניתי</button></div>`;
+// מחירון: טבלה פשוטה של כל המוצרים. מוצר שנמכר בכמה חנויות מקבל שורה לכל חנות.
+function vPrices() {
+  return `<input id="pq" type="search" placeholder="חיפוש מוצר או חנות" aria-label="חיפוש במחירון" value="${esc(ui.pq)}"><div class="tbl-box prices">${pricesHtml()}</div>`;
+}
+function pricesHtml() {
+  const q = ui.pq.trim().toLowerCase();
+  const rows = S.items.flatMap(it => partsOf(it).flatMap(p => (p.buy?.length ? p.buy : [null]).map(o => ({ r: { item: it, part: p }, o, name: partLabel(it, p) }))))
+    .filter(x => !q || `${x.name} ${x.o?.store || ''} ${x.o?.product || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  return `<table><thead><tr><th>מוצר</th><th>איפה קונים</th><th>מחיר</th></tr></thead><tbody>${rows.map(({ r, o }) => { const u = safeUrl(o?.url), n = esc(o?.store || (u ? 'קישור' : '–')); return `<tr><td><button class="n" data-a="edit-item" data-i="${r.item.id}">${shopName(r)}</button></td><td>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}</td><td class="num">${o?.price != null ? money(o.price) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="3">לא נמצא</td></tr>'}</tbody></table>`;
+}
+const shopName = r => r.part.id === SELF ? esc(r.item.name) : `${esc(r.part.name)} <span class="kit">${esc(r.item.name.split(' - ')[0])}</span>`;
+function shopRow(r) {
+  return `<div class="sr"><button class="ck" data-a="bought" data-i="${r.item.id}" data-k="${r.part.id}" data-n="${r.buy}" aria-label="קניתי: ${esc(partLabel(r.item, r.part))}"></button><button class="n" data-a="shop-info" data-r="${esc(shopKey(r))}">${shopName(r)}</button><b class="num">${r.buy}</b></div>`;
+}
+function dShopInfo(key) {
+  const r = shopping(S).find(x => shopKey(x) === key); if (!r) return;
+  openDlg(esc(partLabel(r.item, r.part)), `<div class="line"><div class="grow">לקנות</div><b class="num">${r.buy}</b></div>
+    ${r.where.map(w => `<div class="line"><div class="grow">חסר ב${esc(w.loc.name)}</div><b class="num">${w.missing}</b></div>`).join('')}${r.inWh ? `<div class="line"><div class="grow">יש במחסן</div><b class="num">${r.inWh}</b></div>` : ''}
+    <h3 style="margin-top:.9rem">איפה קונים</h3>${r.options.map(o => `<div class="line"><div>${optHtml(o)}</div></div>`).join('') || '<p class="muted">עוד לא רשום.</p>'}`,
+    `<button type="button" class="btn" data-a="bought" data-i="${r.item.id}" data-k="${r.part.id}" data-n="${r.buy}">קניתי</button><button type="button" class="btn ghost" data-a="edit-item" data-i="${r.item.id}">עריכת הפריט</button>`);
 }
 function optHtml(o) {
   const u = safeUrl(o.url), n = esc(o.store || 'קישור');
@@ -423,6 +446,7 @@ const A = {
     return save({ stock, writes: [{ col: 'locations', id: l.id, data: null }], log: { type: 'branch', locs: [l.id], text: `הסניף המתוכנן ${l.name} בוטל` } }, 'בוטל'); }, true); },
   rename: d => { const l = loc(d.l); openDlg('שינוי שם', `<label class="f"><span>שם</span><input name="rn" maxlength="40" value="${esc(l.name)}"></label>`, '<button class="btn" value="ok">שמירה</button>'); onOk = () => { const n = dlg.querySelector('[name=rn]').value.trim(); return !n || n === l.name || save({ writes: [{ col: 'locations', id: l.id, data: { name: n }, merge: true }], log: { type: 'branch', locs: [l.id], text: `שינוי שם: ${l.name} ל${n}` } }, 'נשמר'); }; },
   user: d => { const u = S.users.find(x => x.id === d.u), go = () => save({ writes: [{ col: 'users', id: d.u, data: { status: d.s }, merge: true }], log: { type: 'user', locs: [], text: d.s === 'ok' ? `אושר מנהל: ${u.name}` : `נחסם: ${u.name}` } }, 'נשמר'); d.s === 'ok' ? go() : dConfirm('חסימה', `${esc(u.name)} לא יוכל להיכנס למערכת.`, 'חסימה', go, true); },
+  'shop-by': d => { ui.shopBy = d.k; render(); }, 'shop-info': d => dShopInfo(d.r),
   seed: (d, b) => seed(b), reload: () => location.reload(), logout: () => { ui.auth = 'login'; ui.tab = 'stock'; store.logout(); },
   auth: d => { ui.auth = d.m; render(); },
   reset: async () => { const e = $('#authform [name=email]'), err = $('#authform .err'); if (!e.value || !e.checkValidity()) { err.textContent = 'כתבו קודם את האימייל'; e.focus(); return; } try { await store.reset(e.value.trim()); } catch (x) { console.error(x); } err.textContent = 'אם האימייל רשום, נשלח אליו קישור לאיפוס.'; },
@@ -439,6 +463,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'q') { ui.q = t.value; $('.tbl-box').innerHTML = tableHtml(); }
+  if (t.id === 'pq') { ui.pq = t.value; $('.tbl-box').innerHTML = pricesHtml(); }
   if (t.dataset.p && draft?.it) setPath(draft.it, t.dataset.p, t.value);
 });
 document.addEventListener('change', e => {
@@ -470,4 +495,6 @@ document.addEventListener('submit', async e => {
     b.disabled = false;
   }
 });
+// זוכר אילו חנויות פתוחות, כדי שלא ייסגרו כשהמסך מתעדכן
+document.addEventListener('toggle', e => { const k = e.target.dataset?.store; if (k !== undefined) e.target.open ? ui.stores.add(k) : ui.stores.delete(k); }, true);
 dlg.addEventListener('close', () => { if (dlg.open) return; onOk = null; draft = null; });

@@ -96,8 +96,6 @@ dialog::backdrop{background:rgba(42,38,32,.55)}
 
 .card{background:var(--white);border:1px solid var(--border);border-radius:.9rem;padding:1rem 1.1rem;margin-bottom:.9rem}
 .card h3{margin-bottom:.4rem}
-.buy{display:flex;gap:.8rem;align-items:center;padding:.7rem 0;border-bottom:1px solid var(--border)}.buy:last-child{border-bottom:0}
-.buy .q{flex:none;width:46px;text-align:center;font:700 1.5rem 'Heebo',sans-serif;color:var(--teal-dark)}
 .opt{display:block;font-size:.9rem;color:var(--text-mid)}.opt a{color:var(--teal-dark)}
 .sum{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}
 .log{display:flex;gap:.8rem;padding:.65rem 0;border-bottom:1px solid var(--border)}.log:last-child{border:0}
@@ -113,7 +111,34 @@ dialog::backdrop{background:rgba(42,38,32,.55)}
 .err{color:var(--red);min-height:1.5em;margin:.4rem 0;font-weight:600}
 #toast{position:fixed;bottom:1.2rem;right:50%;transform:translate(50%,150%);background:var(--text);color:#fff;border-radius:.7rem;padding:.7rem 1.2rem;transition:transform .2s;max-width:90vw;z-index:99;visibility:hidden}
 #toast.on{visibility:visible;transform:translate(50%,0)}
+.seg{display:flex;background:var(--white);border:1px solid var(--border);border-radius:.7rem;padding:.2rem}
+.slim{padding:.2rem .9rem}
+.sr{display:flex;align-items:center;gap:.3rem;border-bottom:1px solid var(--border)}.sr:last-child{border-bottom:0}
+.sr .n{flex:1;min-width:0;border:0;background:none;text-align:right;min-height:44px;padding:.2rem .3rem;line-height:1.25}
+.sr .kit{font:.82rem 'Heebo',sans-serif;color:var(--text-mid)}
+.sr>b{min-width:2rem;text-align:center;font-size:1.1rem;color:var(--teal-dark)}
+.ck{width:44px;height:44px;border:0;background:none;flex:none;display:grid;place-items:center;margin-inline-start:-.6rem}
+.ck::before{content:'';width:22px;height:22px;border:2px solid var(--teal);border-radius:50%}.ck:hover::before{background:var(--teal-mid)}
+.store summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--teal-dark);list-style:none;border-bottom:1px solid var(--border)}
+.store summary::-webkit-details-marker{display:none}.store summary::before{content:'◀';font-size:.7rem;margin-inline-end:.6rem;color:var(--lav)}.store[open]>summary::before{content:'▼'}
+.store summary .num{margin-inline-start:auto;min-width:2rem;text-align:center;font-weight:400;color:var(--text-mid)}
+/* רשימת הקניות דקה בכוונה: בערך 20 שורות במסך של טלפון */
+.shop-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+.shop-h .tab{min-height:28px;padding:.05rem .8rem;font-size:.9rem}.shop-h .link{min-height:28px;padding:0 .4rem}
+.seg{padding:.1rem}.slim{padding:0 .6rem;border-radius:.6rem;font-family:'Heebo',sans-serif;font-size:15px}
+.sr .n{min-height:26px;padding:0 .2rem;line-height:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr>b{font-size:15px;min-width:1.6rem}.sr .kit{font-size:12.5px}
+.ck{width:36px;height:26px;margin-inline-start:-.5rem}.ck::before{width:15px;height:15px;border-width:1.5px}
+.store summary{min-height:34px}
+.prices{margin-top:.4rem;font-family:'Heebo',sans-serif;font-size:14.5px;max-height:calc(100dvh - 150px)}
+.prices table{table-layout:fixed}.prices th{padding:.15rem .4rem;font-size:.85rem;text-align:right;min-width:0;max-width:none;width:29%}.prices th:first-child{width:50%}.prices th:last-child{width:21%}
+.prices td,.prices td:first-child{height:27px;padding:0 .4rem;text-align:right;min-width:0;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prices .n{border:0;background:none;width:100%;text-align:right;height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prices .kit{font-size:12px;color:var(--text-mid)}.prices a{color:var(--teal-dark)}
+#pq{min-height:36px;padding:.2rem .7rem}
 @media(max-width:620px){
+  .prices th:first-child,.prices td:first-child{min-width:0;max-width:none}.top .tab{padding:.2rem .45rem}
+  .top-in{padding:.1rem .8rem}.top .link{min-height:34px;padding:.1rem .3rem}.tabs{padding:0 .5rem .25rem}.top .tab{min-height:36px}
+  .shop-h{margin-top:-.4rem}
   .wrap{padding:.7rem}th{min-width:56px;font-size:.84rem;padding:.4rem .2rem}
   th:first-child,td:first-child{min-width:116px;max-width:126px}td{padding:.15rem}
   .nm .t{font-size:.9rem;padding:.3rem .2rem}.nm .open{width:26px}tr.sub td:first-child{padding-inline-start:1.7rem}
