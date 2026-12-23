@@ -11,7 +11,7 @@ const money = n => '₪' + Number(n).toLocaleString('he-IL', { maximumFractionDi
 const cleanName = s => String(s || '').replace(/[^\u0000-\u05FF\u2010-\u201F]/gu, '').replace(/\s+/g, ' ').trim();
 
 const S = { me: null, raw: {}, locations: [], items: [], stock: {}, log: [], users: [], ready: false, dataError: null };
-const ui = { tab: 'stock', q: '', cat: '', missing: false, open: new Set(), auth: 'login', logLoc: '', shopBy: 'all', pq: '', stores: new Set() };
+const ui = { tab: 'stock', q: '', cat: '', missing: false, open: new Set(), shut: new Set(), auth: 'login', logLoc: '', shopBy: 'all', pq: '', stores: new Set() };
 let store, unwatch = null, draft = null;
 
 const params = new URLSearchParams(location.search);
@@ -112,7 +112,10 @@ function tableHtml() {
   let body = '';
   for (const cat of [...CATS, ...new Set(shown.map(i => i.cat).filter(c => !CATS.includes(c)))]) {
     const list = shown.filter(i => i.cat === cat); if (!list.length) continue;
-    body += `<tr class="cat"><td colspan="${S.locations.length + 1}">${esc(cat || 'בלי קטגוריה')}</td></tr>`;
+    // קטגוריה סגורה מציגה רק את הכותרת. בזמן חיפוש הכול פתוח, כדי שתוצאה לא תוסתר.
+    const shut = !q && ui.shut.has(cat), nBad = list.filter(bad).length;
+    body += `<tr class="cat"><td colspan="${S.locations.length + 1}"><button data-a="cat" data-c="${esc(cat)}" aria-expanded="${!shut}"><i>◀</i>${esc(cat || 'בלי קטגוריה')}<small>${list.length} פריטים${nBad ? `, <b>${nBad} עם חוסר</b>` : ''}</small></button></td></tr>`;
+    if (shut) continue;
     for (const it of list) {
       const kit = isKit(it), open = kit && (ui.open.has(it.id) || (q && !it.name.toLowerCase().includes(q)));
       body += `<tr class="${bad(it) ? 'bad' : ''}"><td><div class="nm">${kit ? `<button class="open" data-a="open" data-i="${it.id}" aria-expanded="${!!open}" aria-label="פירוט החלקים"><i>◀</i></button>` : ''}<button class="t" data-a="edit-item" data-i="${it.id}">${esc(it.name)}</button></div></td>
@@ -430,6 +433,7 @@ const A = {
   tab: d => { ui.tab = d.k; render(); scrollTo(0, 0); },
   missing: () => { ui.missing = !ui.missing; render(); },
   open: d => { ui.open.has(d.i) ? ui.open.delete(d.i) : ui.open.add(d.i); render(); },
+  cat: d => { ui.shut.has(d.c) ? ui.shut.delete(d.c) : ui.shut.add(d.c); render(); },
   cell: d => dCell(d.i, d.l), 'edit-item': d => dItem(d.i), 'new-item': () => dItem(),
   transfer: d => dTransfer({ ...d, k: d.k === SELF ? '' : d.k }), fill: (d, b) => { b.disabled = true; fillFromWh(d.i, d.l).finally(() => { b.disabled = false; }); },
   bought: d => dBought(d.i, d.k, +d.n), close: () => dlg.close(),
