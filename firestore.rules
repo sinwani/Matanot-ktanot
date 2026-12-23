@@ -10,6 +10,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ── מי נחשב מנהל ──
+    // isSiteAdmin: חשבון הניהול היחיד של אתר ההשאלות.
+    function isSiteAdmin() {
+      return request.auth != null && request.auth.token.email == 'admin@matanot-ktanot.local';
+    }
+    // isInvManager: מנהל במערכת המלאי - הניהול הראשי, או מי שנרשם וקיבל אישור.
+    // אין לו שום גישה לאתר ההשאלות (loans, messages, reviews).
+    function isInvManager() {
+      return isSiteAdmin() || (request.auth != null &&
+        get(/databases/$(database)/documents/inv_users/$(request.auth.uid)).data.status == 'ok');
+    }
+
     // ── ITEMS (קטלוג) ──
     match /items/{itemId} {
       // read: פומבי לגמרי, כל שדה - הקטלוג חייב להיות גלוי לכל מבקר.
@@ -18,7 +30,7 @@ service cloud.firestore {
       allow read: if true;
 
       // מנהל מחובר: הרשאה מלאה (הוספה/עריכה/מחיקה מפאנל הניהול).
-      allow create, delete: if request.auth != null;
+      allow create, delete: if isSiteAdmin();
 
       // עדכון: למנהל - הכל מותר. לגולש לא מחובר - מותר לגעת אך ורק
       // בשלושת השדות הבאים, ורק בצורה שלא ניתנת לניצול:
@@ -29,7 +41,7 @@ service cloud.firestore {
       // חושף: שום דבר חדש (אלה כבר שדות פומביים לקריאה ממילא).
       // חוסם: שינוי name/desc/cat/img/kitWe/kitYou בלי להיות מחובר, וקפיצה
       // שרירותית של המונים (לא ניתן "לתקוע" views על מספר ענק בבת אחת).
-      allow update: if request.auth != null || (
+      allow update: if isSiteAdmin() || (
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views','borrows','available']) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['views']) ||
           request.resource.data.views == resource.data.get('views', 0) + 1) &&
@@ -45,10 +57,10 @@ service cloud.firestore {
       // read: רק מנהל מחובר. גולש רגיל לא קורא את הקולקציה הזו בכלל יותר -
       // לא dump מלא, לא שאילתה חלקית. שם+טלפון של שואלים כבר לא חשופים
       // לאף אחד חוץ מהמנהל.
-      allow read: if request.auth != null;
+      allow read: if isSiteAdmin();
 
       // מחיקה: מנהל בלבד (ניקוי היסטוריה מפאנל הניהול).
-      allow delete: if request.auth != null;
+      allow delete: if isSiteAdmin();
 
       // יצירה: מנהל - חופשי (השאלה ידנית). גולש לא מחובר - מותר, אבל רק
       // במבנה מסמך קשיח שמונע הזרקת שדות/ערכים לא צפויים (למשל status
@@ -58,7 +70,7 @@ service cloud.firestore {
       // ריקים או ענקיים - הצפה/spam).
       // groupId (אופציונלי): מזהה משותף לפריטים שנלקחו יחד בטופס אחד - כל פריט
       // הוא מסמך השאלה נפרד, והמזהה רק מקשר ביניהם.
-      allow create: if request.auth != null || (
+      allow create: if isSiteAdmin() || (
         request.resource.data.keys().hasOnly(['itemId','item','name','phone','date','timestamp','status','seen','returnToken','branch','groupId']) &&
         request.resource.data.get('branch', 'mitzpe') in ['mitzpe','eilat','hafetz-haim'] &&
         request.resource.data.get('groupId', '') is string && request.resource.data.get('groupId', '').size() <= 64 &&
@@ -85,7 +97,7 @@ service cloud.firestore {
       // לדעת את ה-token שלו זה בלתי אפשרי לנחש - 128 סיביות אקראיות),
       // ושינוי כל שדה אחר (name/phone/item/itemId/date/timestamp), וסימון
       // seen=true על ידי מי שלא המנהל.
-      allow update: if request.auth != null || (
+      allow update: if isSiteAdmin() || (
         resource.data.status == 'פעיל' &&
         request.resource.data.status == 'הוחזר' &&
         request.resource.data.returnToken == resource.data.returnToken &&
@@ -99,7 +111,7 @@ service cloud.firestore {
       // read/update/delete: מנהל בלבד - זו תיבת דואר נכנס לניהול, לא תוכן
       // ציבורי. אף גולש לא צריך/יכול לקרוא הודעות (גם לא את שלו - זו לא
       // תיבת דו-שיח, רק שליחה חד-כיוונית למנהלים).
-      allow read, update, delete: if request.auth != null;
+      allow read, update, delete: if isSiteAdmin();
 
       // יצירה: פומבי, אבל עם הגבלת אורך קשיחה על כל שדה - זו ההגנה
       // האמיתית והיחידה שניתן לאכוף כאן נגד הצפה/spam (Firestore rules
@@ -125,7 +137,7 @@ service cloud.firestore {
       // "מה אומרים עלינו" באתר כרגע). אין update - אין שדה "seen"/סטטוס
       // לביקורת אנונימית, אין מה לערוך.
       // update: למנהל בלבד - רק כדי לסמן "נקרא" (seen) בהתראות.
-      allow read, update, delete: if request.auth != null;
+      allow read, update, delete: if isSiteAdmin();
 
       // יצירה: פומבי, בלי שם/טלפון בכלל (אנונימי לגמרי, בכוונה - זה לא
       // "הודעה למנהלים" עם פרטי קשר, זה משוב כללי). רק טקסט חופשי מוגבל
@@ -151,7 +163,38 @@ service cloud.firestore {
     // חושף: מה שכבר מוצג באתר. חוסם: כל שינוי של הגדרות בלי להיות מנהל.
     match /branches/{branchId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isSiteAdmin();
+    }
+
+    // ── INVENTORY (מערכת המלאי, /inventory/) ──
+    // שום דבר כאן לא פומבי. קריאה וכתיבה רק למנהלים מאושרים.
+    match /inv_locations/{id} { allow read, write: if isInvManager(); }
+    match /inv_items/{id}     { allow read, write: if isInvManager(); }
+    match /inv_stock/{id}     { allow read, write: if isInvManager(); }
+
+    // יומן השינויים: אפשר רק להוסיף שורה, על שם מי שמחובר ובשעת השרת.
+    // אין update ואין delete, לאף אחד - היסטוריה לא משנים.
+    match /inv_log/{id} {
+      allow read: if isInvManager();
+      allow create: if isInvManager() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.at == request.time &&
+        (isSiteAdmin() || request.resource.data.who ==
+          get(/databases/$(database)/documents/inv_users/$(request.auth.uid)).data.name);
+    }
+
+    // מנהלים: כל אחד יכול ליצור רק את הרשומה של עצמו, ורק כ"ממתין" (pending).
+    // את הסטטוס משנה רק מנהל מאושר, והוא לא יכול לשנות שום שדה אחר.
+    match /inv_users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isInvManager();
+      allow create: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['name','email','status','at']) &&
+        request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60 &&
+        request.resource.data.email == request.auth.token.email &&
+        request.resource.data.status == 'pending';
+      allow update: if isInvManager() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status in ['ok','blocked'];
     }
 
     // ── ברירת מחדל: כל נתיב אחר שלא הוגדר כאן, סגור לגמרי ──
